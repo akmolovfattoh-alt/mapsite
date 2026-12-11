@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Карта — поиск, маршруты, отзывы</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#fff;--panel:#fff;--ink:#1b1d21;--mute:#6b7280;--line:#e6e8ec;--chip:#f2f3f5;--accent:#fc3f1d;--blue:#2563eb;--star:#f5b301;--shadow:0 6px 24px rgba(20,24,35,.18)}
+[data-theme=dark]{--bg:#16181d;--panel:#1d2026;--ink:#f1f2f4;--mute:#9aa1ad;--line:#2d313a;--chip:#2a2e36;--shadow:0 6px 24px rgba(0,0,0,.5)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+button,input,textarea{font-family:inherit}
+#map{position:absolute;inset:0}
+#side{position:absolute;z-index:1000;top:12px;left:12px;bottom:12px;width:380px;max-width:calc(100% - 24px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
+#side>*{pointer-events:auto}
+.box{background:var(--panel);border-radius:16px;box-shadow:var(--shadow)}
+#search{display:flex;align-items:center;padding:6px 6px 6px 14px;gap:6px}
+#search input{flex:1;border:0;outline:0;background:none;color:var(--ink);font-size:16px;padding:10px 0;min-width:0}
+.ib{border:0;background:var(--chip);color:var(--ink);width:40px;height:40px;border-radius:12px;cursor:pointer;font-size:18px;flex:none}
+.ib:hover{filter:brightness(.95)}
+.ib.go{background:var(--accent);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 4px}
+.chip{flex:none;border:0;font-weight:500;white-space:nowrap;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);padding:9px 14px;border-radius:999px;font-size:14px;cursor:pointer}
+.chip.on{background:var(--accent);color:#fff}
+#scroll{overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:0;padding-bottom:4px}
+.res{padding:6px}
+.res button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);padding:10px 12px;border-radius:10px;cursor:pointer;font-size:15px}
+.res button:hover{background:var(--chip)}
+.res small{display:block;color:var(--mute);margin-top:2px;font-size:13px}
+.card{padding:16px}
+.card h2{margin:0 0 4px;font-size:20px;line-height:1.25}
+.addr{color:var(--mute);font-size:14px;margin:0 0 10px}
+.rate{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:15px}
+.stars{color:var(--star);letter-spacing:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:0;border-radius:12px;padding:11px 16px;font-size:15px;font-weight:600;cursor:pointer;background:var(--chip);color:var(--ink)}
+.btn.main{background:var(--accent);color:#fff}
+.btn.blue{background:var(--blue);color:#fff}
+h3{margin:18px 0 8px;font-size:16px}
+.rev{border-top:1px solid var(--line);padding:12px 0}
+.rev b{font-size:14px}.rev time{color:var(--mute);font-size:12px;margin-left:6px}
+.rev p{margin:6px 0;font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.rev img{max-width:100%;max-height:220px;border-radius:10px;display:block;margin-top:6px;cursor:zoom-in}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+form.f{display:grid;gap:8px;margin-top:6px}
+form.f input[type=text],form.f textarea{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit;font-size:15px}
+form.f textarea{min-height:78px;resize:vertical}
+.pick{display:flex;gap:2px;font-size:28px;cursor:pointer;color:var(--line);user-select:none}
+.pick span.on{color:var(--star)}
+.prev{max-width:100%;max-height:160px;border-radius:10px}
+.route-in{display:grid;gap:8px;margin:10px 0}
+.route-in input{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:15px;width:100%}
+.sum{display:flex;align-items:baseline;gap:12px;margin:8px 0}
+.sum b{font-size:26px}.sum span{color:var(--mute)}
+.steps{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.steps li{padding:8px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+.steps em{color:var(--mute);font-style:normal;white-space:nowrap}
+.x{float:right}
+.tools{position:absolute;z-index:1000;right:12px;top:12px;display:flex;flex-direction:column;gap:8px}
+.tools .ib{background:var(--panel);box-shadow:var(--shadow);width:46px;height:46px;border-radius:14px}
+.tools .ib.on{background:var(--accent);color:#fff}
+.leaflet-control-zoom{border:0!important;box-shadow:var(--shadow)!important;border-radius:14px!important;overflow:hidden}
+.leaflet-control-zoom a{background:var(--panel)!important;color:var(--ink)!important;border:0!important;width:40px!important;height:40px!important;line-height:40px!important}
+[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+.pin{font-size:34px;line-height:1;filter:drop-shadow(0 3px 3px rgba(0,0,0,.4))}
+.tl{background:#1d2026;border:2px solid #fff;border-radius:8px;width:18px!important;height:26px!important;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly}
+.tl i{width:7px;height:7px;border-radius:50%;display:block}
+.me{width:16px;height:16px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)}
+#toast{position:absolute;z-index:2000;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2026;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+#toast.show{opacity:1}
+#lb{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center}
+#lb img{max-width:94%;max-height:94%;border-radius:8px}
+@media(max-width:700px){
+ #side{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-width:none;max-height:68vh;flex-direction:column-reverse}
+ #scroll{max-height:46vh}
+ .tools{top:8px;right:8px}
+ .leaflet-bottom.leaflet-right{display:none}
+}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="tools">
+ <button class="ib" id="bLoc" title="Где я">◎</button>
+ <button class="ib on" id="bTl" title="Светофоры (видны при большом масштабе)">🚦</button>
+ <button class="ib" id="bTheme" title="Тема">☾</button>
+</div>
+
+<div id="side">
+ <div>
+  <form id="search" class="box" autocomplete="off">
+   <input id="q" type="search" placeholder="Поиск места или адреса" aria-label="Поиск">
+   <button class="ib go" type="submit" title="Найти">⌕</button>
+  </form>
+  <div class="chips" style="margin-top:10px" id="chips">
+   <button class="chip" data-q="магазин">🛒 Магазины</button>
+   <button class="chip" data-q="аптека">💊 Аптеки</button>
+   <button class="chip" data-q="кафе">☕ Кафе</button>
+   <button class="chip" data-q="заправка">⛽ АЗС</button>
+   <button class="chip" data-q="банкомат">🏧 Банкоматы</button>
+   <button class="chip" data-q="парковка">🅿 Парковки</button>
+  </div>
+ </div>
+ <div id="scroll"></div>
+</div>
+
+<div id="toast"></div>
+<div id="lb"><img alt=""></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>const CSRF="{{ csrf_token }}";</script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),3200)};
+
+/* ---------- Карта ---------- */
+const map=L.map('map',{zoomControl:false}).setView([41.3111,69.2797],12);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+let theme='light';
+try{theme=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}
+function setTheme(t){theme=t;document.documentElement.dataset.theme=t;$('#bTheme').textContent=t==='dark'?'☀':'☾';try{localStorage.setItem('theme',t)}catch(e){}}
+setTheme(theme);
+$('#bTheme').onclick=()=>setTheme(theme==='dark'?'light':'dark');
+
+const pinIcon=L.divIcon({html:'<div class="pin">📍</div>',className:'',iconSize:[34,34],iconAnchor:[17,32]});
+let pin=null,me=null,meLL=null,routeLine=null,resMarkers=L.layerGroup().addTo(map);
+
+/* ---------- Светофоры (OpenStreetMap / Overpass) ---------- */
+const tlLayer=L.layerGroup().addTo(map);
+let tlOn=true,tlBusy=false,tlKey='';
+const tlIcon=L.divIcon({html:'<i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i>',className:'tl',iconSize:[18,26]});
+async function loadTl(){
+ if(!tlOn)return;
+ if(map.getZoom()<15){tlLayer.clearLayers();tlKey='';return}
+ const b=map.getBounds(),k=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(v=>v.toFixed(3)).join();
+ if(k===tlKey||tlBusy)return;tlBusy=true;
+ try{
+  const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(',');
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(`[out:json][timeout:15];node["highway"="traffic_signals"](${bb});out 400;`)});
+  const d=await r.json();tlLayer.clearLayers();
+  d.elements.forEach(e=>L.marker([e.lat,e.lon],{icon:tlIcon,interactive:false,keyboard:false}).addTo(tlLayer));
+  tlKey=k;
+ }catch(e){}
+ tlBusy=false;
+}
+map.on('moveend',()=>{clearTimeout(loadTl.t);loadTl.t=setTimeout(loadTl,500)});
+$('#bTl').onclick=e=>{tlOn=!tlOn;e.currentTarget.classList.toggle('on',tlOn);if(!tlOn)tlLayer.clearLayers();else{tlKey='';if(map.getZoom()<15)toast('Светофоры видны при увеличении карты');loadTl()}};
+
+/* ---------- Моё местоположение ---------- */
+function locate(cb){
+ if(!navigator.geolocation){toast('Геолокация недоступна в этом браузере');return}
+ navigator.geolocation.getCurrentPosition(p=>{
+  meLL=L.latLng(p.coords.latitude,p.coords.longitude);
+  if(me)me.setLatLng(meLL);else me=L.marker(meLL,{icon:L.divIcon({html:'<div class="me"></div>',className:'',iconSize:[16,16]}),interactive:false}).addTo(map);
+  cb?cb(meLL):map.setView(meLL,16);
+ },()=>toast('Не удалось определить местоположение. Разрешите доступ к геопозиции.'),{enableHighAccuracy:true,timeout:10000});
+}
+$('#bLoc').onclick=()=>locate();
+
+/* ---------- Поиск ---------- */
+const side=$('#scroll');
+async function nominatim(q,bounded){
+ const b=map.getBounds();
+ let u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&accept-language=ru&q='+encodeURIComponent(q);
+ if(bounded)u+=`&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}&bounded=1`;
+ const r=await fetch(u);return r.json();
+}
+async function doSearch(q,bounded){
+ side.innerHTML='<div class="box res"><div class="empty" style="padding:12px">Ищу…</div></div>';
+ try{
+  let d=await nominatim(q,bounded);
+  if(bounded&&!d.length){d=await nominatim(q,false)}
+  resMarkers.clearLayers();
+  if(!d.length){side.innerHTML='<div class="box res"><div class="empty" style="padding:12px">Ничего не найдено. Попробуйте изменить запрос или приблизить карту.</div></div>';return}
+  const box=document.createElement('div');box.className='box res';
+  d.forEach(p=>{
+   const nm=p.name||p.display_name.split(',')[0];
+   const bt=document.createElement('button');
+   bt.innerHTML=`<b>${esc(nm)}</b><small>${esc(p.display_name)}</small>`;
+   bt.onclick=()=>openPlace(p);box.appendChild(bt);
+   L.marker([p.lat,p.lon],{icon:pinIcon}).on('click',()=>openPlace(p)).addTo(resMarkers);
+  });
+  side.innerHTML='';side.appendChild(box);
+  const g=L.featureGroup(resMarkers.getLayers());map.fitBounds(g.getBounds().pad(.25),{maxZoom:17});
+ }catch(e){side.innerHTML='<div class="box res"><div class="empty" style="padding:12px">Ошибка сети. Проверьте интернет и повторите.</div></div>'}
+}
+$('#search').onsubmit=e=>{e.preventDefault();const q=$('#q').value.trim();if(q){document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));doSearch(q,false)}};
+$('#chips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c));$('#q').value=c.dataset.q;doSearch(c.dataset.q,true)};
+
+/* ---------- Отзывы (сервер Django) ---------- */
+const stars=n=>'★'.repeat(Math.round(n))+'☆'.repeat(5-Math.round(n));
+const plural=n=>{const a=n%10,b=n%100;return a==1&&b!=11?'отзыв':(a>=2&&a<=4&&(b<10||b>=20))?'отзыва':'отзывов'};
+let cur=null;
+function openPlace(p){
+ cur={key:(p.osm_type||'x')+p.osm_id,lat:+p.lat,lon:+p.lon,name:p.name||p.display_name.split(',')[0],addr:p.display_name};
+ if(pin)map.removeLayer(pin);
+ pin=L.marker([cur.lat,cur.lon],{icon:pinIcon}).addTo(map);
+ map.flyTo([cur.lat,cur.lon],Math.max(map.getZoom(),16),{duration:.6});
+ renderCard();
+}
+function fillReviews(list){
+ const avg=list.length?list.reduce((a,r)=>a+r.rating,0)/list.length:0;
+ $('#rateBox').innerHTML=list.length?`<b>${avg.toFixed(1)}</b><span class="stars">${stars(avg)}</span><span style="color:var(--mute)">${list.length} ${plural(list.length)}</span>`:'<span style="color:var(--mute)">Пока нет отзывов</span>';
+ $('#revs').innerHTML=list.length?list.map(r=>`<div class="rev"><b>${esc(r.author)}</b><time>${new Date(r.created).toLocaleDateString('ru-RU')}</time><div class="stars">${stars(r.rating)}</div>${r.text?`<p>${esc(r.text)}</p>`:''}${r.photo?`<img src="${esc(r.photo)}" alt="Фото из отзыва" loading="lazy">`:''}</div>`).join(''):'<div class="empty">Станьте первым, кто оставит отзыв об этом месте.</div>';
+}
+async function loadReviews(){
+ const key=cur.key;
+ try{
+  const j=await (await fetch('/api/reviews/?key='+encodeURIComponent(key))).json();
+  if(cur&&cur.key===key)fillReviews(j.reviews);
+ }catch(e){$('#revs').innerHTML='<div class="empty">Не удалось загрузить отзывы</div>'}
+}
+function renderCard(){
+ let rating=0;
+ side.innerHTML=`
+ <div class="box card">
+  <button class="ib x" id="cl" title="Закрыть">✕</button>
+  <h2>${esc(cur.name)}</h2>
+  <p class="addr">${esc(cur.addr)}</p>
+  <div class="rate" id="rateBox"></div>
+  <div class="row"><button class="btn main" id="goRoute">Построить маршрут</button><button class="btn" id="cp">Копировать координаты</button></div>
+  <div id="routeBox"></div>
+  <h3>Отзывы</h3>
+  <div id="revs"><div class="empty">Загружаю…</div></div>
+  <h3>Оставить отзыв</h3>
+  <form class="f" id="rf">
+   <div class="pick" id="pick" role="radiogroup" aria-label="Оценка">${[1,2,3,4,5].map(i=>`<span data-v="${i}" role="radio" aria-label="${i}">★</span>`).join('')}</div>
+   <input type="text" id="rn" placeholder="Ваше имя" maxlength="40" required>
+   <textarea id="rt" placeholder="Что понравилось, а что нет?" maxlength="1000"></textarea>
+   <input type="file" id="rp" accept="image/*">
+   <img class="prev" id="pv" alt="" hidden>
+   <button class="btn blue" type="submit" id="sendBtn">Опубликовать отзыв</button>
+  </form>
+ </div>`;
+ $('#cl').onclick=()=>{side.innerHTML='';if(pin){map.removeLayer(pin);pin=null}clearRoute()};
+ $('#cp').onclick=()=>{navigator.clipboard?.writeText(cur.lat.toFixed(6)+', '+cur.lon.toFixed(6));toast('Координаты скопированы')};
+ $('#goRoute').onclick=routeUI;
+ document.querySelectorAll('#pick span').forEach(s=>s.onclick=()=>{rating=+s.dataset.v;document.querySelectorAll('#pick span').forEach(x=>x.classList.toggle('on',+x.dataset.v<=rating))});
+ $('#rp').onchange=e=>{const f=e.target.files[0];if(!f){$('#pv').hidden=true;return}$('#pv').src=URL.createObjectURL(f);$('#pv').hidden=false};
+ $('#rf').onsubmit=async e=>{e.preventDefault();
+  if(!rating){toast('Поставьте оценку звёздами');return}
+  const fd=new FormData();
+  fd.append('key',cur.key);fd.append('name',cur.name);fd.append('rating',rating);
+  fd.append('author',$('#rn').value.trim());fd.append('text',$('#rt').value.trim());
+  const f=$('#rp').files[0];if(f)fd.append('photo',f);
+  const btn=$('#sendBtn');btn.disabled=true;btn.textContent='Отправляю…';
+  try{
+   const r=await fetch('/api/reviews/add/',{method:'POST',body:fd,headers:{'X-CSRFToken':CSRF}});
+   const j=await r.json();
+   if(!r.ok){toast(j.error||'Не удалось отправить отзыв');btn.disabled=false;btn.textContent='Опубликовать отзыв';return}
+   toast('Отзыв опубликован');renderCard();
+  }catch(x){toast('Ошибка сети');btn.disabled=false;btn.textContent='Опубликовать отзыв'}
+ };
+ loadReviews();
+}
+document.addEventListener('click',e=>{const i=e.target.closest('.rev img');if(i){$('#lb img').src=i.src;$('#lb').style.display='flex'}});
+$('#lb').onclick=()=>$('#lb').style.display='none';
+
+/* ---------- Маршрут (OSRM) ---------- */
+function clearRoute(){if(routeLine){map.removeLayer(routeLine);routeLine=null}}
+function routeUI(){
+ const rb=$('#routeBox');
+ rb.innerHTML=`<div class="route-in"><input id="from" placeholder="Откуда (пусто — моё местоположение)"><button class="btn blue" id="doR">Показать маршрут</button></div><div id="rOut"></div>`;
+ $('#doR').onclick=async()=>{
+  const v=$('#from').value.trim(),out=$('#rOut');out.innerHTML='<div class="empty">Строю маршрут…</div>';
+  try{
+   let a;
+   if(v){const d=await nominatim(v,false);if(!d.length){out.innerHTML='<div class="empty">Адрес отправления не найден</div>';return}a=L.latLng(+d[0].lat,+d[0].lon)}
+   else a=meLL||await new Promise(r=>locate(r));
+   if(!a){out.innerHTML='<div class="empty">Укажите, откуда ехать, или разрешите геолокацию</div>';return}
+   const u=`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${cur.lon},${cur.lat}?overview=full&geometries=geojson&steps=true&alternatives=false`;
+   const j=await (await fetch(u)).json();
+   if(!j.routes||!j.routes.length){out.innerHTML='<div class="empty">Маршрут не найден</div>';return}
+   const r=j.routes[0];clearRoute();
+   routeLine=L.geoJSON(r.geometry,{style:{color:'#2563eb',weight:7,opacity:.9}}).addTo(map);
+   map.fitBounds(routeLine.getBounds().pad(.2));
+   const km=r.distance/1000,min=Math.round(r.duration/60);
+   out.innerHTML=`<div class="sum"><b>${min>=60?Math.floor(min/60)+' ч '+(min%60)+' мин':min+' мин'}</b><span>${km.toFixed(km<10?1:0)} км на авто</span></div><ul class="steps">${r.legs[0].steps.map(s=>`<li><span>${stepText(s)}</span><em>${s.distance>=1000?(s.distance/1000).toFixed(1)+' км':Math.round(s.distance)+' м'}</em></li>`).join('')}</ul>`;
+  }catch(e){out.innerHTML='<div class="empty">Не удалось построить маршрут. Проверьте интернет.</div>'}
+ };
+ $('#doR').click();
+}
+function stepText(s){
+ const m=s.maneuver,mod={left:'налево','slight left':'левее','sharp left':'резко налево',right:'направо','slight right':'правее','sharp right':'резко направо',straight:'прямо',uturn:'разворот'}[m.modifier]||'',n=s.name?' на '+esc(s.name):'';
+ switch(m.type){
+  case'depart':return'Начните движение'+n;
+  case'arrive':return'Вы прибыли';
+  case'roundabout':case'rotary':return'Круговое движение'+(m.exit?', съезд '+m.exit:'');
+  case'turn':case'end of road':case'fork':case'off ramp':case'on ramp':return(m.modifier==='uturn'?'Развернитесь':'Поверните '+mod)+n;
+  default:return'Продолжайте '+(mod||'прямо')+n;
+ }
+}
+
+/* клик по карте — выбрать точку */
+map.on('click',async e=>{
+ try{
+  const j=await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ru&zoom=18&lat=${e.latlng.lat}&lon=${e.latlng.lng}`)).json();
+  if(j&&j.lat)openPlace(j);
+ }catch(x){}
+});
+loadTl();
+</script>
+</body>
+</html>
